@@ -214,6 +214,14 @@ namespace CharmsBarPort
         public IntPtr mWnd = GetForegroundWindow();
 
         private TaskViewWindow taskView;
+
+        // Win+C is intentionally not claimed by the charms bar any more.
+        private const bool WinCShortcut = false;
+
+        //Hover strip that replaces the old hold-and-drag task switcher.
+        private TaskStripWindow taskStrip;
+        private int taskStripToken = 0;
+
         public bool searchActive = false;
         public bool shareActive = false;
         public bool winActive = false;
@@ -317,6 +325,12 @@ namespace CharmsBarPort
             {
                 e.Handled = true;
                 CancelTaskView();
+                return;
+            }
+            if (taskStrip != null && e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                CloseTaskStrip();
                 return;
             }
             if (charmsUse == true)
@@ -2043,7 +2057,7 @@ private string GetActiveWindowTitle()
                     WinFader.Source = new BitmapImage(new Uri(@"/Assets/Images/fader light.png", UriKind.Relative));
                 }
 
-                if (Keyboard.IsKeyDown(Key.LWin) && Keyboard.IsKeyDown(Key.C) && keyboardShortcut == false)
+                if (WinCShortcut && keyboardShortcut == false)
                 {
                     pokeCharms = true;
                     charmsAppear = true;
@@ -2055,7 +2069,7 @@ private string GetActiveWindowTitle()
                     this.Activate();
                 }
 
-                if (Keyboard.IsKeyDown(Key.RWin) && Keyboard.IsKeyDown(Key.C) && keyboardShortcut == false)
+                if (WinCShortcut && keyboardShortcut == false)
                 {
                     pokeCharms = true;
                     charmsAppear = true;
@@ -3866,7 +3880,7 @@ private string GetActiveWindowTitle()
                 }
 
                 //activate without the animations...
-                if (charmsActivate == true && useAnimations == false || Keyboard.IsKeyDown(Key.LWin) && Keyboard.IsKeyDown(Key.C) && useAnimations == false || Keyboard.IsKeyDown(Key.RWin) && Keyboard.IsKeyDown(Key.C) && useAnimations == false)
+                if (charmsActivate == true && useAnimations == false || WinCShortcut && useAnimations == false || WinCShortcut && useAnimations == false)
                 {
                     this.Focus();
                     this.Activate();
@@ -3926,7 +3940,7 @@ private string GetActiveWindowTitle()
                     DevicesCharmInactive.Visibility = Visibility.Hidden;
                     SettingsCharmInactive.Visibility = Visibility.Hidden;
 
-                    if (Keyboard.IsKeyDown(Key.LWin) && Keyboard.IsKeyDown(Key.C) || Keyboard.IsKeyDown(Key.RWin) && Keyboard.IsKeyDown(Key.C))
+                    if (WinCShortcut || WinCShortcut)
                     {
 
                         FadeBlocker.Opacity = 1.0;
@@ -3998,7 +4012,7 @@ private string GetActiveWindowTitle()
                 }
 
                 //activate with the animations!!
-                if (charmsActivate == true && useAnimations == true || Keyboard.IsKeyDown(Key.LWin) && Keyboard.IsKeyDown(Key.C) && useAnimations == true || Keyboard.IsKeyDown(Key.RWin) && Keyboard.IsKeyDown(Key.C) && useAnimations == true)
+                if (charmsActivate == true && useAnimations == true || WinCShortcut && useAnimations == true || WinCShortcut && useAnimations == true)
                 {
                     this.Focus();
                     this.Activate();
@@ -4065,7 +4079,7 @@ private string GetActiveWindowTitle()
                     DevicesCharmInactive.Visibility = Visibility.Hidden;
                     SettingsCharmInactive.Visibility = Visibility.Hidden;
 
-                    if (Keyboard.IsKeyDown(Key.LWin) && Keyboard.IsKeyDown(Key.C) || Keyboard.IsKeyDown(Key.RWin) && Keyboard.IsKeyDown(Key.C))
+                    if (WinCShortcut || WinCShortcut)
                     {
                         FadeBlocker.Opacity = 1.0;
                         if (activeIcon == 6)
@@ -4659,18 +4673,39 @@ private string GetActiveWindowTitle()
         private void Win_MouseDown(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
-            if (taskView != null) return;
-            DismissCharms();
-            taskView = new TaskViewWindow(TaskViewNative.CursorPosition()) { Owner = this };
-            taskView.CancellationRequested += (_, _) => CancelTaskView();
-            taskView.ReleaseRequested += async (_, _) => await CompleteTaskViewAsync();
-            if (!System.Windows.Input.Mouse.Capture(WinBG, CaptureMode.Element))
+            ShowTaskStrip();
+        }
+
+        private async void ScheduleTaskStrip()
+        {
+            int token = ++taskStripToken;
+            await Task.Delay(260);
+            if (token != taskStripToken || taskStrip != null || !winHover || !charmsAppear) return;
+            ShowTaskStrip();
+        }
+
+        private void ShowTaskStrip()
+        {
+            if (taskStrip != null) return;
+            var strip = new TaskStripWindow(TaskViewNative.CursorPosition());
+            if (strip.IsEmpty)
             {
-                CancelTaskView();
+                strip.Close();
                 return;
             }
-            taskView.Show();
-            taskView.UpdatePointer(TaskViewNative.CursorPosition());
+            taskStrip = strip;
+            strip.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(taskStrip, strip)) taskStrip = null;
+            };
+            strip.Show();
+        }
+
+        private void CloseTaskStrip()
+        {
+            TaskStripWindow strip = taskStrip;
+            taskStrip = null;
+            strip?.Close();
         }
 
         private void Devices_MouseDown(object sender, System.EventArgs e)
@@ -4787,11 +4822,18 @@ private string GetActiveWindowTitle()
             {
                 WinDown.Visibility = Visibility.Visible;
             }
+
+            //Hovering the task view charm now reveals the preview strip by itself.
+            if (charmsAppear == true && taskStrip == null)
+            {
+                ScheduleTaskStrip();
+            }
         }
 
         private void Win_MouseLeave(object sender, System.EventArgs e)
         {
             winHover = false;
+            taskStripToken++;
             mouseIn = true;
             twoInputs = true;
             WinCharmUse = false;
