@@ -1,0 +1,9 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+
+# Local design drafts and render scripts
+resource/icon-drafts/
