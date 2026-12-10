@@ -213,6 +213,7 @@ namespace CharmsBarPort
         public bool settingsHover = false;
         public IntPtr mWnd = GetForegroundWindow();
 
+        private TaskViewWindow taskView;
         public bool searchActive = false;
         public bool shareActive = false;
         public bool winActive = false;
@@ -312,6 +313,12 @@ namespace CharmsBarPort
 
         void MainWindow_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
+            if (taskView != null && e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                CancelTaskView();
+                return;
+            }
             if (charmsUse == true)
             {
                 if (this.IsActive == true && keyboardShortcut == false)
@@ -538,7 +545,7 @@ private string GetActiveWindowTitle()
 
         private void SetBackgroundColor()
         {
-            MetroColor.Background = SystemParameters.WindowGlassBrush;
+            MetroColor.Background = Brushes.Transparent;
         }
 
         private void SystemParameters_StaticPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -609,193 +616,25 @@ private string GetActiveWindowTitle()
             }
         }
 
-        private async void Search_MouseUp(object sender, MouseButtonEventArgs e)
+        private void DismissCharms()
         {
-            if (isMetro == true)
-            {
-                RECT rct = new RECT();
-                GetWindowRect(mWnd, ref rct);
-                SetCursorPos(rctLeft + 21, rctTop + 14);
-
-                //perform click            
-                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-                await Task.Delay(333);
-                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-                await Task.Delay(333);
-                byte sKey = (byte)KeyInterop.VirtualKeyFromKey(Key.S);
-                const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
-                const uint KEYEVENTF_KEYUP = 0x0002;
-                _ = keybd_event(sKey, 0, KEYEVENTF_EXTENDEDKEY, 0);
-                await Task.Delay(100);
-                _ = keybd_event(sKey, 0, KEYEVENTF_KEYUP, 0);
-            }
-            else
-            {
-                searchActive = false;
-                byte winKey = (byte)KeyInterop.VirtualKeyFromKey(Key.LWin);
-                byte sKey = (byte)KeyInterop.VirtualKeyFromKey(Key.S);
-                const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
-                const uint KEYEVENTF_KEYUP = 0x0002;
-                if (this.IsActive == true)
-                {
-                    _ = keybd_event(winKey, 0, KEYEVENTF_EXTENDEDKEY, 0);
-                    _ = keybd_event(sKey, 0, KEYEVENTF_EXTENDEDKEY, 0);
-                    _ = keybd_event(winKey, 0, KEYEVENTF_KEYUP, 0);
-                    _ = keybd_event(sKey, 0, KEYEVENTF_KEYUP, 0);
-                }
-
-                swipeIn = false;
-                keyboardShortcut = false;
-                charmsAppear = false;
-                charmsUse = false;
-                charmsActivate = false;
-                pokeCharms = false;
-
-                if (useAnimations == false)
-                {
-                    this.Opacity = 0.000;
-                    CharmsClock.Opacity = 0.000;
-
-                    var brush = (Brush)converter.ConvertFromString("#00111111");
-                    Background = brush;
-                }
-                mouseIn = false;
-
-                SearchDown.Visibility = Visibility.Hidden;
-                ShareDown.Visibility = Visibility.Hidden;
-                WinDown.Visibility = Visibility.Hidden;
-                DevicesDown.Visibility = Visibility.Hidden;
-                SettingsDown.Visibility = Visibility.Hidden;
-
-                SearchText.Visibility = Visibility.Hidden;
-                ShareText.Visibility = Visibility.Hidden;
-                WinText.Visibility = Visibility.Hidden;
-                DevicesText.Visibility = Visibility.Hidden;
-                SettingsText.Visibility = Visibility.Hidden;
-
-                SearchCharm.Visibility = Visibility.Hidden;
-                ShareCharm.Visibility = Visibility.Hidden;
-                MetroColor.Visibility = Visibility.Hidden;
-                DevicesCharm.Visibility = Visibility.Hidden;
-                SettingsCharm.Visibility = Visibility.Hidden;
-
-                SearchCharmInactive.Visibility = Visibility.Visible;
-                ShareCharmInactive.Visibility = Visibility.Visible;
-                NoColor.Visibility = Visibility.Visible;
-                DevicesCharmInactive.Visibility = Visibility.Visible;
-                SettingsCharmInactive.Visibility = Visibility.Visible;
-            }
-        }
-        private async void Share_MouseUp(object sender, RoutedEventArgs e)
-        {
-            if (isMetro == true)
-            {
-                RECT rct = new RECT();
-                GetWindowRect(mWnd, ref rct);
-                SetCursorPos(rctLeft + 21, rctTop + 14);
-
-                //perform click            
-                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-                await Task.Delay(333);
-                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-                await Task.Delay(333);
-                byte hKey = (byte)KeyInterop.VirtualKeyFromKey(Key.H);
-                const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
-                const uint KEYEVENTF_KEYUP = 0x0002;
-                _ = keybd_event(hKey, 0, KEYEVENTF_EXTENDEDKEY, 0);
-                await Task.Delay(100);
-                _ = keybd_event(hKey, 0, KEYEVENTF_KEYUP, 0);
-            }
-            else
-            {
-                var hWnd = new WindowInteropHelper(this).Handle;
-                IDataTransferManagerInterop interop =
-                Windows.ApplicationModel.DataTransfer.DataTransferManager.As
-                    <IDataTransferManagerInterop>();
-
-                IntPtr result = interop.GetForWindow(hWnd, _dtm_iid);
-                var dataTransferManager = WinRT.MarshalInterface
-                    <Windows.ApplicationModel.DataTransfer.DataTransferManager>.FromAbi(result);
-
-                dataTransferManager.DataRequested += (sender, args) =>
-                {
-                    args.Request.Data.Properties.Title = " ";
-                    args.Request.Data.SetText("WinRT.Interop.WindowNative.GetWindowHandle(this)");
-                    args.Request.Data.RequestedOperation =
-                        Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-                };
-
-                if (this.IsActive == true)
-                {
-                    interop.ShowShareUIForWindow(hWnd);
-                }
-
-                swipeIn = false;
-                keyboardShortcut = false;
-                charmsAppear = false;
-                charmsUse = false;
-                charmsActivate = false;
-                pokeCharms = false;
-
-                if (useAnimations == false)
-                {
-                    this.Opacity = 0.000;
-                    CharmsClock.Opacity = 0.000;
-
-                    var brush = (Brush)converter.ConvertFromString("#00111111");
-                    Background = brush;
-                }
-
-                mouseIn = false;
-
-                SearchDown.Visibility = Visibility.Hidden;
-                ShareDown.Visibility = Visibility.Hidden;
-                WinDown.Visibility = Visibility.Hidden;
-                DevicesDown.Visibility = Visibility.Hidden;
-                SettingsDown.Visibility = Visibility.Hidden;
-
-                SearchText.Visibility = Visibility.Hidden;
-                ShareText.Visibility = Visibility.Hidden;
-                WinText.Visibility = Visibility.Hidden;
-                DevicesText.Visibility = Visibility.Hidden;
-                SettingsText.Visibility = Visibility.Hidden;
-
-                SearchCharm.Visibility = Visibility.Hidden;
-                ShareCharm.Visibility = Visibility.Hidden;
-                MetroColor.Visibility = Visibility.Hidden;
-                DevicesCharm.Visibility = Visibility.Hidden;
-                SettingsCharm.Visibility = Visibility.Hidden;
-
-                SearchCharmInactive.Visibility = Visibility.Visible;
-                ShareCharmInactive.Visibility = Visibility.Visible;
-                NoColor.Visibility = Visibility.Visible;
-                DevicesCharmInactive.Visibility = Visibility.Visible;
-                SettingsCharmInactive.Visibility = Visibility.Visible;
-            }
-        }
-
-        private void Win_MouseUp(object sender, MouseButtonEventArgs e)
-        {
-            byte winKey = (byte)KeyInterop.VirtualKeyFromKey(Key.LWin);
-            const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
-            const uint KEYEVENTF_KEYUP = 0x0002;
-            _ = keybd_event(winKey, 0, KEYEVENTF_EXTENDEDKEY, 0);
-            _ = keybd_event(winKey, 0, KEYEVENTF_KEYUP, 0);
+            searchActive = false;
+            shareActive = false;
+            winActive = false;
+            winHover = false;
             swipeIn = false;
             keyboardShortcut = false;
             charmsAppear = false;
             charmsUse = false;
             charmsActivate = false;
             pokeCharms = false;
-            if (useAnimations == false)
-            {
-                this.Opacity = 0.000;
-                CharmsClock.Opacity = 0.000;
-                var brush = (Brush)converter.ConvertFromString("#00111111");
-                Background = brush;
-            }
-
             mouseIn = false;
+
+            Opacity = 0;
+            CharmsClock.Opacity = 0;
+            CharmsMenu.Hide();
+            charmsMenuOpen = false;
+            Background = (Brush)converter.ConvertFromString("#00111111");
 
             SearchDown.Visibility = Visibility.Hidden;
             ShareDown.Visibility = Visibility.Hidden;
@@ -820,6 +659,97 @@ private string GetActiveWindowTitle()
             NoColor.Visibility = Visibility.Visible;
             DevicesCharmInactive.Visibility = Visibility.Visible;
             SettingsCharmInactive.Visibility = Visibility.Visible;
+        }
+
+        private async void Search_MouseUp(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            DismissCharms();
+            // Let the toolbar disappear before activating the installed app.
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+            try
+            {
+                using Process launcher = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = @"shell:AppsFolder\Microsoft.CommandPalette_8wekyb3d8bbwe!App",
+                    UseShellExecute = true
+                });
+            }
+            catch (Win32Exception)
+            {
+                System.Windows.MessageBox.Show("无法打开搜索。请确认 PowerToys Command Palette 已安装。", "搜索");
+            }
+        }
+
+        private async void Share_MouseUp(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            DismissCharms();
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+
+            byte[] shortcut =
+            {
+                (byte)KeyInterop.VirtualKeyFromKey(Key.LWin),
+                (byte)KeyInterop.VirtualKeyFromKey(Key.LeftShift),
+                (byte)KeyInterop.VirtualKeyFromKey(Key.S)
+            };
+            foreach (byte key in shortcut)
+            {
+                _ = keybd_event(key, 0, 0, 0);
+            }
+            for (int i = shortcut.Length - 1; i >= 0; i--)
+            {
+                _ = keybd_event(shortcut[i], 0, 0x0002, 0);
+            }
+        }
+
+        private async void Win_MouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (taskView == null) return;
+            e.Handled = true;
+            await CompleteTaskViewAsync();
+        }
+
+        private async Task CompleteTaskViewAsync()
+        {
+            TaskViewWindow selector = taskView;
+            if (selector == null) return;
+            IntPtr selected = selector.WindowAt(TaskViewNative.CursorPosition());
+            taskView = null;
+            selector.Close();
+            if (System.Windows.Input.Mouse.Captured == WinBG) WinBG.ReleaseMouseCapture();
+            DismissCharms();
+            if (selected != IntPtr.Zero) await TaskViewNative.ActivateAsync(selected);
+        }
+
+        private void CancelTaskView()
+        {
+            TaskViewWindow selector = taskView;
+            taskView = null;
+            selector?.Close();
+            if (System.Windows.Input.Mouse.Captured == WinBG) WinBG.ReleaseMouseCapture();
+            DismissCharms();
+        }
+
+        private void TaskView_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (taskView == null) return;
+            e.Handled = true;
+            taskView.UpdatePointer(TaskViewNative.CursorPosition());
+        }
+
+        private void TaskView_MouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (taskView == null) return;
+            e.Handled = true;
+            taskView.ChangePage(e.Delta > 0 ? -1 : 1);
+            taskView.UpdatePointer(TaskViewNative.CursorPosition());
+        }
+
+        private void TaskView_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (taskView != null) CancelTaskView();
         }
 
         private void Devices_MouseUp(object sender, MouseButtonEventArgs e)
@@ -963,6 +893,7 @@ private string GetActiveWindowTitle()
         {
             dispatcher.BeginInvoke((Action)(() =>
             {
+                if (taskView != null) return;
                 if (this.IsActive == false && charmsAppear == false)
                 {
                     IntPtr handle = GetForegroundWindow();
@@ -1304,8 +1235,6 @@ private string GetActiveWindowTitle()
                 if (System.Globalization.CultureInfo.CurrentCulture.Name == "jp")
                 {
                     SearchText.Content = "  捜索";
-                    ShareText.Content = "共有";
-                    WinText.Content = "スタート";
                     DevicesText.Content = "デバイス";
                     SettingsText.Content = "設定";
                 }
@@ -1313,8 +1242,6 @@ private string GetActiveWindowTitle()
                 if (System.Globalization.CultureInfo.CurrentCulture.Name == "de")
                 {
                     SearchText.Content = "Suchen";
-                    ShareText.Content = "Freigeben";
-                    WinText.Content = "Start";
                     DevicesText.Content = "Geräte";
                     SettingsText.Content = "Einstellungen";
                 }
@@ -1660,7 +1587,7 @@ private string GetActiveWindowTitle()
                             this.Top = 0 - mainheight + 445;
                         }
                         CharmsClock.Left = 51;
-                        CharmsClock.Top = mainheight - 188;
+                        CharmsClock.Top = mainheight - 220;
                     }
                 }
 
@@ -1941,7 +1868,7 @@ private string GetActiveWindowTitle()
                         }
 
                         CharmsClock.Left = Screen.AllScreens[activeScreen].Bounds.Left + 51;
-                        CharmsClock.Top = Screen.AllScreens[activeScreen].Bounds.Bottom - 188;
+                        CharmsClock.Top = Screen.AllScreens[activeScreen].Bounds.Bottom - 220;
                     }
                 }
 
@@ -1970,7 +1897,7 @@ private string GetActiveWindowTitle()
                         }
 
                         CharmsClock.Left = screenX + 51;
-                        CharmsClock.Top = screenheight - 188;
+                        CharmsClock.Top = screenheight - 220;
                     }
                 }
                 try
@@ -3352,21 +3279,21 @@ private string GetActiveWindowTitle()
 
                     if (WinDown.Visibility == Visibility.Visible && WinHover.Visibility == Visibility.Visible && SystemParameters.HighContrast == false)
                     {
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Down.png", UriKind.Relative));
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                         var brush = (Brush)converter.ConvertFromString("#444444");
                         FadeBlocker.Background = brush;
                     }
 
                     if (WinHover.Visibility == Visibility.Visible && WinDown.Visibility != Visibility.Visible && SystemParameters.HighContrast == false)
                     {
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Hover.png", UriKind.Relative));
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                         var brush = (Brush)converter.ConvertFromString("#333333");
                         FadeBlocker.Background = brush;
                     }
 
                     if (WinHover.Visibility != Visibility.Visible && WinDown.Visibility != Visibility.Visible && SystemParameters.HighContrast == false)
                     {
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8.png", UriKind.Relative));
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                         var brush = (Brush)converter.ConvertFromString("#111111");
                         FadeBlocker.Background = brush;
                     }
@@ -4309,8 +4236,8 @@ private string GetActiveWindowTitle()
                 //High Contrast support!
                 if (SystemParameters.HighContrast == false)
                 {
-                    WinFader.Visibility = Visibility.Visible;
-                    FadeBlocker.Visibility = Visibility.Visible;
+                    WinFader.Visibility = Visibility.Hidden;
+                    FadeBlocker.Visibility = Visibility.Hidden;
                     CharmBorder.Visibility = Visibility.Hidden;
                     CharmBorder.Background = (Brush)converter.ConvertFromString("#111111");
                     SearchText.Foreground = (Brush)converter.ConvertFromString("#a0a0a0");
@@ -4319,14 +4246,14 @@ private string GetActiveWindowTitle()
                     DevicesText.Foreground = (Brush)converter.ConvertFromString("#a0a0a0");
                     SettingsText.Foreground = (Brush)converter.ConvertFromString("#a0a0a0");
                     CharmBG.Background = (Brush)converter.ConvertFromString("#111111");
-                    if (MetroColor.Background.ToString() == "#00000000")
+                    if (WinCharm.Source != FindResource("TaskViewIcon"))
                     {
                         SearchCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Search.png", UriKind.Relative));
-                        ShareCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Share.png", UriKind.Relative));
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8.png", UriKind.Relative));
+                        ShareCharm.Source = (ImageSource)FindResource("ScreenshotIcon");
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                         DevicesCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Devices.png", UriKind.Relative));
                         SettingsCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Settings.png", UriKind.Relative));
-                        MetroColor.Background = SystemParameters.WindowGlassBrush;
+                        MetroColor.Background = Brushes.Transparent;
                     }
                     SearchHover.Background = (Brush)converter.ConvertFromString("#333333");
                     ShareHover.Background = (Brush)converter.ConvertFromString("#333333");
@@ -4357,8 +4284,8 @@ private string GetActiveWindowTitle()
                     {
                         // dark color
                         SearchCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Search.png", UriKind.Relative));
-                        ShareCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Share.png", UriKind.Relative));
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8HighContrast.png", UriKind.Relative));
+                        ShareCharm.Source = (ImageSource)FindResource("ScreenshotIcon");
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                         DevicesCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Devices.png", UriKind.Relative));
                         SettingsCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Settings.png", UriKind.Relative));
                     }
@@ -4366,8 +4293,8 @@ private string GetActiveWindowTitle()
                     {
                         // light color
                         SearchCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/SearchDark.png", UriKind.Relative));
-                        ShareCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/ShareDark.png", UriKind.Relative));
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8HighContrastDark.png", UriKind.Relative));
+                        ShareCharm.Source = (ImageSource)FindResource("ScreenshotIconDark");
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIconDark");
                         DevicesCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/DevicesDark.png", UriKind.Relative));
                         SettingsCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/SettingsDark.png", UriKind.Relative));
                     }
@@ -4416,12 +4343,12 @@ private string GetActiveWindowTitle()
                     if (col.R * 0.2126 + col.G * 0.7152 + col.B * 0.0722 < 255 / 2)
                     {
                         // dark color
-                        ShareCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Share.png", UriKind.Relative));
+                        ShareCharm.Source = (ImageSource)FindResource("ScreenshotIcon");
                     }
                     else
                     {
                         // light color
-                        ShareCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/ShareDark.png", UriKind.Relative));
+                        ShareCharm.Source = (ImageSource)FindResource("ScreenshotIconDark");
                     }
                 }
 
@@ -4432,12 +4359,12 @@ private string GetActiveWindowTitle()
                     if (col.R * 0.2126 + col.G * 0.7152 + col.B * 0.0722 < 255 / 2)
                     {
                         // dark color
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8HighContrast.png", UriKind.Relative));
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                     }
                     else
                     {
                         // light color
-                        WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8HighContrastDark.png", UriKind.Relative));
+                        WinCharm.Source = (ImageSource)FindResource("TaskViewIconDark");
                     }
                 }
 
@@ -4590,7 +4517,7 @@ private string GetActiveWindowTitle()
 
             if (winActive == true && winHover == true && SystemParameters.HighContrast == false)
             {
-                WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Down.png", UriKind.Relative));
+                WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                 var brush = (Brush)converter.ConvertFromString("#444444");
                 FadeBlocker.Background = brush;
                 WinDown.Visibility = Visibility.Visible;
@@ -4630,7 +4557,7 @@ private string GetActiveWindowTitle()
 
             if (winActive == true && winHover == false && SystemParameters.HighContrast == false)
             {
-                WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8.png", UriKind.Relative));
+                WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                 var brush = (Brush)converter.ConvertFromString("#111111");
                 FadeBlocker.Background = brush;
                 WinDown.Visibility = Visibility.Hidden;
@@ -4729,21 +4656,21 @@ private string GetActiveWindowTitle()
             ShareDown.Visibility = Visibility.Visible;
         }
 
-        private void Win_MouseDown(object sender, System.EventArgs e)
+        private void Win_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            winActive = true;
-            if (SystemParameters.HighContrast == false)
+            e.Handled = true;
+            if (taskView != null) return;
+            DismissCharms();
+            taskView = new TaskViewWindow(TaskViewNative.CursorPosition()) { Owner = this };
+            taskView.CancellationRequested += (_, _) => CancelTaskView();
+            taskView.ReleaseRequested += async (_, _) => await CompleteTaskViewAsync();
+            if (!System.Windows.Input.Mouse.Capture(WinBG, CaptureMode.Element))
             {
-                WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Down.png", UriKind.Relative));
-                var brush = (Brush)converter.ConvertFromString("#444444");
-                FadeBlocker.Background = brush;
-                WinDown.Visibility = Visibility.Visible;
+                CancelTaskView();
+                return;
             }
-
-            if (SystemParameters.HighContrast == true)
-            {
-                WinDown.Visibility = Visibility.Visible;
-            }
+            taskView.Show();
+            taskView.UpdatePointer(TaskViewNative.CursorPosition());
         }
 
         private void Devices_MouseDown(object sender, System.EventArgs e)
@@ -4837,7 +4764,7 @@ private string GetActiveWindowTitle()
             WinCharmUse = true;
             if (charmsAppear == true && System.Windows.Forms.Control.MouseButtons != MouseButtons.Left && SystemParameters.HighContrast == false)
             {
-                WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Hover.png", UriKind.Relative));
+                WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                 var brush = (Brush)converter.ConvertFromString("#333333");
                 FadeBlocker.Background = brush;
                 WinHover.Visibility = Visibility.Visible;
@@ -4845,7 +4772,7 @@ private string GetActiveWindowTitle()
 
             if (charmsAppear == true && System.Windows.Forms.Control.MouseButtons == MouseButtons.Left && SystemParameters.HighContrast == false)
             {
-                WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Down.png", UriKind.Relative));
+                WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                 var brush = (Brush)converter.ConvertFromString("#444444");
                 FadeBlocker.Background = brush;
                 WinDown.Visibility = Visibility.Visible;
@@ -4872,7 +4799,7 @@ private string GetActiveWindowTitle()
             {
                 if (System.Windows.Forms.Control.MouseButtons == MouseButtons.None && SystemParameters.HighContrast == false)
                 {
-                    WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8.png", UriKind.Relative));
+                    WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                     var brush = (Brush)converter.ConvertFromString("#111111");
                     FadeBlocker.Background = brush;
                     WinDown.Visibility = Visibility.Hidden;
@@ -4880,14 +4807,14 @@ private string GetActiveWindowTitle()
 
                 if (System.Windows.Forms.Control.MouseButtons == MouseButtons.Left && SystemParameters.HighContrast == false)
                 {
-                    WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8Down.png", UriKind.Relative));
+                    WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                     var brush = (Brush)converter.ConvertFromString("#444444");
                     FadeBlocker.Background = brush;
                 }
 
                 if (CharmsHover.Content == "False" && System.Windows.Forms.Control.MouseButtons == MouseButtons.Left && SystemParameters.HighContrast == false)
                 {
-                    WinCharm.Source = new BitmapImage(new Uri(@"/Assets/Images/Windows8.png", UriKind.Relative));
+                    WinCharm.Source = (ImageSource)FindResource("TaskViewIcon");
                     var brush = (Brush)converter.ConvertFromString("#111111");
                     FadeBlocker.Background = brush;
                     WinDown.Visibility = Visibility.Hidden;
