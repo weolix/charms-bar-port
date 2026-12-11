@@ -55,8 +55,8 @@
             </DrawingImage.Drawing>
         </DrawingImage>
 
-        <!-- Two 30 × 24 windows with a transparent 3 px reveal and 8 px exposed rear edges. -->
-        <Geometry x:Key="TaskViewGeometry">M 4,6 H 34 V 14 H 12 V 30 H 4 Z M 15,17 H 45 V 41 H 15 Z</Geometry>
+        <!-- 4:5 windows with a smaller front pane, 3 px left gap and 2.5 px top gap. -->
+        <Geometry x:Key="TaskViewGeometry">M 4,6 H 34 V 14 H 12 V 30 H 4 Z M 15,16.5 H 42 V 38.1 H 15 Z</Geometry>
         <DrawingImage x:Key="TaskViewIcon">
             <DrawingImage.Drawing>
                 <DrawingGroup>
