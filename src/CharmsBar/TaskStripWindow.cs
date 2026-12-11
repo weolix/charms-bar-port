@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace CharmsBarPort
@@ -19,9 +22,13 @@ namespace CharmsBarPort
         private sealed class Card
         {
             public TaskWindowEntry Entry;
-            public Border Frame;
-            public Grid Preview;
-            public IntPtr Thumbnail;
+            public Grid Slot;
+            public TaskTileSurface Surface;
+            public long LastCapture;
+            public bool Capturing;
+            public bool HasFrame;
+            public bool TriedMinimizedCapture;
+            public int RetryMs = 900;
             public Rect ScreenRect;
         }
 
@@ -33,9 +40,10 @@ namespace CharmsBarPort
         private const double MinCardHeight = 52;
         private const double MaxCardHeight = 116;
         private const int MaxCards = 12;
+        private const int MaxConcurrentCaptures = 2;
+        private const int MaxCachedFrames = 64;
+        private const double HoverFadeMs = 140;
 
-        private static readonly Brush CardBorder = new SolidColorBrush(Color.FromRgb(44, 48, 56));
-        private static readonly Brush CardHover = new SolidColorBrush(Color.FromRgb(131, 189, 255));
         private static readonly Brush CardBack = new SolidColorBrush(Color.FromRgb(14, 16, 20));
 
         private readonly List<Card> cards = new();
@@ -49,6 +57,12 @@ namespace CharmsBarPort
         private bool pressed;
         private bool closing;
         private Card hovered;
+        // All cache bookkeeping stays on the UI dispatcher; only capture runs on worker threads.
+        private static readonly HashSet<(IntPtr, uint)> pendingCaptures = new();
+        private static readonly Dictionary<(IntPtr, uint), (BitmapSource Frame, long Updated)> frameCache = new();
+        private static readonly Dictionary<(IntPtr, uint), long> backgroundFailures = new();
+        private int nextCapture;
+        private long hoverStarted;
 
         internal bool IsEmpty => cards.Count == 0;
 
@@ -59,10 +73,7 @@ namespace CharmsBarPort
                 new System.Drawing.Point((int)screenPoint.X, (int)screenPoint.Y)).WorkingArea;
             scale = TaskViewNative.GetMonitorScale(screenPoint);
 
-            double available = workArea.Height / scale - 32;
-            int count = Math.Max(1, windows.Count);
-            double cardHeight = Math.Clamp(
-                (available - Pad * 2 - CardGap * (count - 1)) / count, MinCardHeight, MaxCardHeight);
+            double cardHeight = GetCardHeight(workArea.Height / scale, windows.Count);
 
             Width = CardWidth + Pad * 2;
             Height = windows.Count == 0 ? 24 : Pad * 2 + cardHeight * windows.Count + CardGap * (windows.Count - 1);
@@ -79,33 +90,19 @@ namespace CharmsBarPort
             var stack = new StackPanel { Margin = new Thickness(Pad) };
             foreach (TaskWindowEntry entry in windows)
             {
-                var preview = new Grid { Background = CardBack };
-                if (entry.Minimized && entry.Icon != null)
+                var surface = new TaskTileSurface(entry.Icon);
+                var tile = new Border { Margin = new Thickness(8, 3, 8, 3), Background = CardBack, Child = surface };
+                // The slot stays still so the sway never moves the click target.
+                var slot = new Grid { Height = cardHeight, Margin = new Thickness(0, 0, 0, CardGap) };
+                slot.Children.Add(tile);
+                stack.Children.Add(slot);
+                var card = new Card { Entry = entry, Slot = slot, Surface = surface };
+                if (frameCache.TryGetValue((entry.Handle, entry.ProcessId), out var cached))
                 {
-                    preview.Children.Add(new Image
-                    {
-                        Source = entry.Icon,
-                        Width = 32,
-                        Height = 32,
-                        Opacity = 0.85,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    });
+                    surface.SetFrame(cached.Frame);
+                    card.HasFrame = true;
                 }
-
-                var frame = new Border
-                {
-                    Height = cardHeight,
-                    Margin = new Thickness(0, 0, 0, CardGap),
-                    Background = CardBack,
-                    BorderBrush = CardBorder,
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    ClipToBounds = true,
-                    Child = preview
-                };
-                stack.Children.Add(frame);
-                cards.Add(new Card { Entry = entry, Frame = frame, Preview = preview });
+                cards.Add(card);
             }
             Content = stack;
 
@@ -113,19 +110,18 @@ namespace CharmsBarPort
             watch.Tick += (_, _) => Tick();
             Loaded += (_, _) =>
             {
-                IntPtr destination = new WindowInteropHelper(this).Handle;
-                foreach (Card card in cards)
-                {
-                    if (TaskViewNative.RegisterThumbnail(destination, card.Entry.Handle, out IntPtr thumbnail))
-                    {
-                        card.Thumbnail = thumbnail;
-                    }
-                }
-                RefreshThumbnails();
                 MeasureCards();
+                RefreshNextFrame();
                 watch.Start();
             };
-            SizeChanged += (_, _) => RefreshThumbnails();
+            SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (IsLoaded && !closing) MeasureCards();
+            }));
+            DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (IsLoaded && !closing) MeasureCards();
+            }));
             Opacity = 0;
         }
 
@@ -143,27 +139,11 @@ namespace CharmsBarPort
 
         private void MeasureCards()
         {
+            screenRect = new Rect(PointToScreen(new Point(0, 0)), PointToScreen(new Point(ActualWidth, ActualHeight)));
             foreach (Card card in cards)
             {
-                Point origin = card.Frame.TranslatePoint(new Point(0, 0), this);
-                card.ScreenRect = new Rect(
-                    windowX + origin.X * scale,
-                    windowY + origin.Y * scale,
-                    card.Frame.ActualWidth * scale,
-                    card.Frame.ActualHeight * scale);
-            }
-        }
-
-        private void RefreshThumbnails()
-        {
-            if (!IsLoaded || PresentationSource.FromVisual(this)?.CompositionTarget == null) return;
-            Matrix transform = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
-            foreach (Card card in cards)
-            {
-                if (card.Thumbnail == IntPtr.Zero || card.Preview.ActualWidth <= 0 || card.Preview.ActualHeight <= 0) continue;
-                Point origin = card.Preview.TranslatePoint(new Point(0, 0), this);
-                TaskViewNative.UpdateThumbnail(card.Thumbnail, origin.X * transform.M11, origin.Y * transform.M22,
-                    card.Preview.ActualWidth * transform.M11, card.Preview.ActualHeight * transform.M22);
+                card.ScreenRect = new Rect(card.Slot.PointToScreen(new Point(0, 0)),
+                    card.Slot.PointToScreen(new Point(card.Slot.ActualWidth, card.Slot.ActualHeight)));
             }
         }
 
@@ -171,7 +151,6 @@ namespace CharmsBarPort
         {
             base.OnContentRendered(e);
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
-            RefreshThumbnails();
             MeasureCards();
         }
 
@@ -182,9 +161,131 @@ namespace CharmsBarPort
         private void Highlight(Card card)
         {
             if (ReferenceEquals(hovered, card)) return;
-            if (hovered != null) hovered.Frame.BorderBrush = CardBorder;
+            if (hovered != null)
+            {
+                CompositionTarget.Rendering -= TrackHover;
+                hovered.Surface.Track(0.5, 0.5, false, 0);
+            }
             hovered = card;
-            if (hovered != null) hovered.Frame.BorderBrush = CardHover;
+            if (card == null) return;
+            hoverStarted = Stopwatch.GetTimestamp();
+            CompositionTarget.Rendering += TrackHover;
+        }
+
+        private void TrackHover(object sender, EventArgs e)
+        {
+            Card card = hovered;
+            if (closing || card == null || card.Surface.ActualWidth <= 0 || card.Surface.ActualHeight <= 0) return;
+            Point local = card.Surface.PointFromScreen(TaskViewNative.CursorPosition());
+            double t = Math.Clamp(Stopwatch.GetElapsedTime(hoverStarted).TotalMilliseconds / HoverFadeMs, 0, 1);
+            card.Surface.Track(Math.Clamp(local.X / card.Surface.ActualWidth, 0, 1),
+                Math.Clamp(local.Y / card.Surface.ActualHeight, 0, 1), SystemParameters.ClientAreaAnimation,
+                t * t * (3 - 2 * t));
+        }
+
+        private static double GetCardHeight(double workHeightDip, int windowCount)
+        {
+            int count = Math.Clamp(windowCount, 1, MaxCards);
+            return Math.Clamp((workHeightDip - 32 - Pad * 2 - CardGap * (count - 1)) / count, MinCardHeight, MaxCardHeight);
+        }
+
+        internal static void CacheMissingPreview(Dispatcher dispatcher)
+        {
+            foreach (var key in frameCache.Keys.Concat(backgroundFailures.Keys).Distinct().ToArray())
+            {
+                if (TaskViewNative.MatchesWindow(key.Item1, key.Item2)) continue;
+                frameCache.Remove(key);
+                backgroundFailures.Remove(key);
+            }
+            // At most one background capture, with no periodic recapture of windows already cached.
+            if (pendingCaptures.Count != 0 || frameCache.Count >= MaxCachedFrames) return;
+            var windows = TaskViewNative.EnumerateWindows(includeIcons: false);
+            var cursor = TaskViewNative.CursorPosition();
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)cursor.X, (int)cursor.Y));
+            double height = GetCardHeight(screen.WorkingArea.Height / TaskViewNative.GetMonitorScale(cursor), windows.Count);
+            double aspect = (CardWidth - 16) / (height - 6);
+            foreach (var entry in windows)
+            {
+                var key = (entry.Handle, entry.ProcessId);
+                if (entry.Minimized || frameCache.ContainsKey(key) ||
+                    (backgroundFailures.TryGetValue(key, out long failed) && Stopwatch.GetElapsedTime(failed) < TimeSpan.FromSeconds(30))) continue;
+                StartCapture(entry, aspect, dispatcher, frame =>
+                {
+                    if (frame == null) backgroundFailures[key] = Stopwatch.GetTimestamp();
+                });
+                break;
+            }
+        }
+
+        private void RefreshNextFrame()
+        {
+            if (closing || pendingCaptures.Count >= MaxConcurrentCaptures) return;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                int index = (nextCapture + i) % cards.Count;
+                Card card = cards[index];
+                if (card.Capturing || card.Surface.ActualWidth <= 0 || card.Surface.ActualHeight <= 0 ||
+                    (card.LastCapture != 0 && Stopwatch.GetElapsedTime(card.LastCapture).TotalMilliseconds < card.RetryMs)) continue;
+                bool minimized = TaskTileCapture.IsMinimized(card.Entry.Handle);
+                if (minimized && (card.HasFrame || card.TriedMinimizedCapture)) continue;
+                if (minimized && frameCache.TryGetValue((card.Entry.Handle, card.Entry.ProcessId), out var cached))
+                {
+                    card.Surface.SetFrame(cached.Frame);
+                    card.HasFrame = true;
+                    continue;
+                }
+                double aspect = card.Surface.ActualWidth / card.Surface.ActualHeight;
+                if (!StartCapture(card.Entry, aspect, Dispatcher, frame =>
+                {
+                    if (closing) return;
+                    card.LastCapture = Stopwatch.GetTimestamp();
+                    card.RetryMs = frame == null ? 2500 : 900;
+                    card.Capturing = false;
+                    if (frame != null)
+                    {
+                        card.HasFrame = true;
+                        card.Surface.SetFrame(frame);
+                    }
+                })) continue;
+                card.Capturing = true;
+                card.TriedMinimizedCapture = minimized;
+                nextCapture = (index + 1) % cards.Count;
+                return;
+            }
+        }
+
+        private static bool StartCapture(TaskWindowEntry entry, double aspect, Dispatcher dispatcher, Action<BitmapSource> completed)
+        {
+            var key = (entry.Handle, entry.ProcessId);
+            if (pendingCaptures.Count >= MaxConcurrentCaptures || !pendingCaptures.Add(key)) return false;
+            _ = CaptureAsync();
+            return true;
+
+            async Task CaptureAsync()
+            {
+                BitmapSource frame = null;
+                try { frame = await Task.Run(() => TaskTileCapture.CaptureCrop(entry.Handle, aspect)).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.ExternalException
+                    or InvalidOperationException or OutOfMemoryException) { }
+
+                try
+                {
+                    await dispatcher.InvokeAsync(() =>
+                    {
+                        pendingCaptures.Remove(key);
+                        if (!TaskViewNative.MatchesWindow(key.Item1, key.Item2)) frame = null;
+                        if (frame != null)
+                        {
+                            if (!frameCache.ContainsKey(key) && frameCache.Count >= MaxCachedFrames)
+                                frameCache.Remove(frameCache.MinBy(pair => pair.Value.Updated).Key);
+                            frameCache[key] = (frame, Stopwatch.GetTimestamp());
+                            backgroundFailures.Remove(key);
+                        }
+                        completed(frame);
+                    });
+                }
+                catch (OperationCanceledException) { } // The application is shutting down.
+            }
         }
 
         private void Tick()
@@ -207,6 +308,7 @@ namespace CharmsBarPort
 
             Card card = screenRect.Contains(cursor) ? CardAt(cursor) : null;
             Highlight(card);
+            RefreshNextFrame();
 
             bool down = TaskViewNative.IsKeyDown(0x01);
             if (down)
@@ -232,14 +334,8 @@ namespace CharmsBarPort
         {
             closing = true;
             watch.Stop();
-            foreach (Card card in cards)
-            {
-                if (card.Thumbnail != IntPtr.Zero)
-                {
-                    TaskViewNative.UnregisterThumbnail(card.Thumbnail);
-                    card.Thumbnail = IntPtr.Zero;
-                }
-            }
+            CompositionTarget.Rendering -= TrackHover;
+            hovered = null;
             base.OnClosed(e);
         }
     }

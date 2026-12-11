@@ -107,7 +107,7 @@
             <Label Name="ShareText" Content="Capture" Foreground="#A0A0A0" FontFamily="{StaticResource InterfaceFont}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,59,12,0" Visibility="Hidden" UseLayoutRounding="True" SnapsToDevicePixels="True"/>
         </StackPanel>
 
-        <StackPanel Name="WinBG" ToolTip="Task View · hover to preview" AutomationProperties.Name="Task View" PreviewMouseMove="TaskView_MouseMove" PreviewMouseWheel="TaskView_MouseWheel" LostMouseCapture="TaskView_LostMouseCapture" Height="100" Background="#00ffffff" UIElement.MouseLeave="Win_MouseLeave" UIElement.MouseEnter="Win_MouseEnter" UIElement.PreviewMouseLeftButtonUp="Win_MouseUp" UIElement.PreviewMouseLeftButtonDown="Win_MouseDown" Margin="0,-49,0,24" Grid.Row="6" Width="98" UseLayoutRounding="True" SnapsToDevicePixels="True">
+        <StackPanel Name="WinBG" ToolTip="Task View · hover to preview" AutomationProperties.Name="Task View" Height="100" Background="#00ffffff" UIElement.MouseLeave="Win_MouseLeave" UIElement.MouseEnter="Win_MouseEnter" UIElement.PreviewMouseLeftButtonDown="Win_MouseDown" Margin="0,-49,0,24" Grid.Row="6" Width="98" UseLayoutRounding="True" SnapsToDevicePixels="True">
             <Grid Name="MetroColor" Background="Transparent" VerticalAlignment="Top" Width="70" Height="54" Margin="0,11,12,4" Opacity="0.0" Visibility="Hidden" UseLayoutRounding="True" SnapsToDevicePixels="True">
                 <Image Name="WinFader" Source="/Assets/Images/fader.png" VerticalAlignment="Center" Height="139" Width="287" Margin="0,0,0,0" Visibility="Visible"/>
                 <StackPanel Name="FadeBlocker" Background="#111111" Margin="-80,0,0,0" Width="10" Opacity="0.0" Grid.Row="6">

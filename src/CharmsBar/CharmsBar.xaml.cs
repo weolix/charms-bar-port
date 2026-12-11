@@ -213,14 +213,13 @@ namespace CharmsBarPort
         public bool settingsHover = false;
         public IntPtr mWnd = GetForegroundWindow();
 
-        private TaskViewWindow taskView;
-
         // Win+C is intentionally not claimed by the charms bar any more.
         private const bool WinCShortcut = false;
 
         //Hover strip that replaces the old hold-and-drag task switcher.
         private TaskStripWindow taskStrip;
         private int taskStripToken = 0;
+        private DispatcherTimer taskPreviewCacheTimer;
 
         public bool searchActive = false;
         public bool shareActive = false;
@@ -321,12 +320,6 @@ namespace CharmsBarPort
 
         void MainWindow_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if (taskView != null && e.Key == Key.Escape)
-            {
-                e.Handled = true;
-                CancelTaskView();
-                return;
-            }
             if (taskStrip != null && e.Key == Key.Escape)
             {
                 e.Handled = true;
@@ -546,6 +539,7 @@ private string GetActiveWindowTitle()
 
         protected override void OnClosed(EventArgs e)
         {
+            taskPreviewCacheTimer?.Stop();
             SystemParameters.StaticPropertyChanged -= this.SystemParameters_StaticPropertyChanged;
             base.OnClosed(e);
         }
@@ -555,6 +549,18 @@ private string GetActiveWindowTitle()
             var wih = new System.Windows.Interop.WindowInteropHelper(this);
             SetWindowPos(wih.Handle, HWND_TOPMOST, 100, 100, 300, 300, TOPMOST_FLAGS);
             _initTimer();
+            if (taskPreviewCacheTimer == null)
+            {
+                taskPreviewCacheTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+                {
+                    Interval = TimeSpan.FromSeconds(2)
+                };
+                taskPreviewCacheTimer.Tick += (_, _) =>
+                {
+                    if (taskStrip == null) TaskStripWindow.CacheMissingPreview(Dispatcher);
+                };
+                taskPreviewCacheTimer.Start();
+            }
         }
 
         private void SetBackgroundColor()
@@ -718,54 +724,6 @@ private string GetActiveWindowTitle()
             }
         }
 
-        private async void Win_MouseUp(object sender, MouseButtonEventArgs e)
-        {
-            if (taskView == null) return;
-            e.Handled = true;
-            await CompleteTaskViewAsync();
-        }
-
-        private async Task CompleteTaskViewAsync()
-        {
-            TaskViewWindow selector = taskView;
-            if (selector == null) return;
-            IntPtr selected = selector.WindowAt(TaskViewNative.CursorPosition());
-            taskView = null;
-            selector.Close();
-            if (System.Windows.Input.Mouse.Captured == WinBG) WinBG.ReleaseMouseCapture();
-            DismissCharms();
-            if (selected != IntPtr.Zero) await TaskViewNative.ActivateAsync(selected);
-        }
-
-        private void CancelTaskView()
-        {
-            TaskViewWindow selector = taskView;
-            taskView = null;
-            selector?.Close();
-            if (System.Windows.Input.Mouse.Captured == WinBG) WinBG.ReleaseMouseCapture();
-            DismissCharms();
-        }
-
-        private void TaskView_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
-        {
-            if (taskView == null) return;
-            e.Handled = true;
-            taskView.UpdatePointer(TaskViewNative.CursorPosition());
-        }
-
-        private void TaskView_MouseWheel(object sender, MouseWheelEventArgs e)
-        {
-            if (taskView == null) return;
-            e.Handled = true;
-            taskView.ChangePage(e.Delta > 0 ? -1 : 1);
-            taskView.UpdatePointer(TaskViewNative.CursorPosition());
-        }
-
-        private void TaskView_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
-        {
-            if (taskView != null) CancelTaskView();
-        }
-
         private void Devices_MouseUp(object sender, MouseButtonEventArgs e)
         {
             /* the old Devices charm behavior chose to select between four screen options - this has been removed
@@ -907,7 +865,6 @@ private string GetActiveWindowTitle()
         {
             dispatcher.BeginInvoke((Action)(() =>
             {
-                if (taskView != null) return;
                 if (this.IsActive == false && charmsAppear == false)
                 {
                     IntPtr handle = GetForegroundWindow();

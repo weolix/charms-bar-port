@@ -11,7 +11,8 @@
         <!-- 48x48 的透明基准框：让 DrawingImage 的固有尺寸固定为 48，Image 用 Stretch=Fill 时不会被放大到铺满 -->
         <Geometry x:Key="GlyphBoundsGeometry">M 0,0 L 48,0 L 48,48 L 0,48 Z</Geometry>
 
-        <Geometry x:Key="ScreenshotGeometry">M 7,15 L 7,7 L 15,7 M 33,7 L 41,7 L 41,15 M 41,33 L 41,41 L 33,41 M 15,41 L 7,41 L 7,33</Geometry>
+        <Geometry x:Key="ScreenshotGeometry">M 7,17 L 7,7 L 17,7 M 31,7 L 41,7 L 41,17 M 41,31 L 41,41 L 31,41 M 17,41 L 7,41 L 7,31</Geometry>
+        <Geometry x:Key="ScreenshotOutlineGeometry">M 7,19 L 7,7 L 19,7 M 29,7 L 41,7 L 41,19 M 41,29 L 41,41 L 29,41 M 19,41 L 7,41 L 7,29</Geometry>
         <DrawingImage x:Key="ScreenshotIcon">
             <DrawingImage.Drawing>
                 <DrawingGroup>
@@ -28,7 +29,7 @@
             <DrawingImage.Drawing>
                 <DrawingGroup>
                     <GeometryDrawing Brush="Transparent" Geometry="{StaticResource GlyphBoundsGeometry}"/>
-                    <GeometryDrawing Geometry="{StaticResource ScreenshotGeometry}">
+                    <GeometryDrawing Geometry="{StaticResource ScreenshotOutlineGeometry}">
                         <GeometryDrawing.Pen>
                             <Pen Brush="#A0A0A0" Thickness="8" StartLineCap="Flat" EndLineCap="Flat" LineJoin="Miter"/>
                         </GeometryDrawing.Pen>
@@ -54,16 +55,13 @@
             </DrawingImage.Drawing>
         </DrawingImage>
 
-        <Geometry x:Key="TaskViewGeometry">M 32,10 L 32,6 L 6,6 L 6,32 L 10,32 M 16,16 L 42,16 L 42,42 L 16,42 Z</Geometry>
+        <!-- Two 30 × 24 windows with a transparent 3 px reveal and 8 px exposed rear edges. -->
+        <Geometry x:Key="TaskViewGeometry">M 4,6 H 34 V 14 H 12 V 30 H 4 Z M 15,17 H 45 V 41 H 15 Z</Geometry>
         <DrawingImage x:Key="TaskViewIcon">
             <DrawingImage.Drawing>
                 <DrawingGroup>
                     <GeometryDrawing Brush="Transparent" Geometry="{StaticResource GlyphBoundsGeometry}"/>
-                    <GeometryDrawing Geometry="{StaticResource TaskViewGeometry}">
-                        <GeometryDrawing.Pen>
-                            <Pen Brush="White" Thickness="4" StartLineCap="Flat" EndLineCap="Flat" LineJoin="Miter"/>
-                        </GeometryDrawing.Pen>
-                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#58B7FF" Geometry="{StaticResource TaskViewGeometry}"/>
                 </DrawingGroup>
             </DrawingImage.Drawing>
         </DrawingImage>
@@ -71,11 +69,7 @@
             <DrawingImage.Drawing>
                 <DrawingGroup>
                     <GeometryDrawing Brush="Transparent" Geometry="{StaticResource GlyphBoundsGeometry}"/>
-                    <GeometryDrawing Geometry="{StaticResource TaskViewGeometry}">
-                        <GeometryDrawing.Pen>
-                            <Pen Brush="#111111" Thickness="4" StartLineCap="Flat" EndLineCap="Flat" LineJoin="Miter"/>
-                        </GeometryDrawing.Pen>
-                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#0078D4" Geometry="{StaticResource TaskViewGeometry}"/>
                 </DrawingGroup>
             </DrawingImage.Drawing>
         </DrawingImage>
@@ -83,16 +77,7 @@
             <DrawingImage.Drawing>
                 <DrawingGroup>
                     <GeometryDrawing Brush="Transparent" Geometry="{StaticResource GlyphBoundsGeometry}"/>
-                    <GeometryDrawing Geometry="{StaticResource TaskViewGeometry}">
-                        <GeometryDrawing.Pen>
-                            <Pen Brush="#A0A0A0" Thickness="6" StartLineCap="Flat" EndLineCap="Flat" LineJoin="Miter"/>
-                        </GeometryDrawing.Pen>
-                    </GeometryDrawing>
-                    <GeometryDrawing Geometry="{StaticResource TaskViewGeometry}">
-                        <GeometryDrawing.Pen>
-                            <Pen Brush="White" Thickness="4" StartLineCap="Flat" EndLineCap="Flat" LineJoin="Miter"/>
-                        </GeometryDrawing.Pen>
-                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#58B7FF" Geometry="{StaticResource TaskViewGeometry}"/>
                 </DrawingGroup>
             </DrawingImage.Drawing>
         </DrawingImage>
